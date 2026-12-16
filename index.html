@@ -232,12 +232,13 @@ table.u td{padding:4px 0;border-bottom:1px solid var(--ln)}table.u td+td{text-al
     <input id="plName" placeholder="Plan name / booking" aria-label="Plan name">
     <input id="plRef" placeholder="Container no. / seal / ref" aria-label="Reference">
     <div class="sp"></div>
-    <button id="plPrint" class="pri">Print / Save PDF</button>
+    <button id="plPdf" class="pri">Download PDF</button>
+    <button id="plPrint">Print</button>
     <button id="plImg">Save as image</button>
     <button id="plHtml" title="Opens in any browser and prints to PDF">Download printable file</button>
     <button id="plClose">Close</button>
   </div>
-  <p id="planNote">If the print dialog is blocked here, use Download printable file – it opens in any browser and prints or saves as PDF – or Save as image.</p>
+  <p id="planNote">Download PDF gives a ready-to-share A4 loading plan. If the print dialog is blocked here, use the PDF, Download printable file or Save as image.</p>
   <div id="planDoc"></div>
 </div>
 
@@ -748,7 +749,50 @@ function openPlan(){$('#plName').value=S.name||'';$('#plRef').value=S.ref||'';co
 $('#planB').onclick=openPlan;$('#plClose').onclick=()=>{$('#planWrap').hidden=true};
 const plUpd=()=>{S.name=$('#plName').value.slice(0,80);S.ref=$('#plRef').value.slice(0,80);save();ui();if(lastPlan)$('#planDoc').innerHTML=planHTML(lastPlan.snap,lastPlan.top,lastPlan.side)};
 $('#plName').addEventListener('change',plUpd);$('#plRef').addEventListener('change',plUpd);
-$('#plPrint').onclick=()=>{try{window.print()}catch(e){}toast('If the print dialog didn’t open, use Download printable file or Save as image.')};
+$('#plPrint').onclick=()=>{try{window.print()}catch(e){}toast('If the print dialog didn’t open, use Download PDF.')};
+async function loadJsPDF(){if(window.jspdf)return window.jspdf.jsPDF;await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});return window.jspdf.jsPDF}
+function toJpeg(url){return new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0);res({u:c.toDataURL('image/jpeg',.88),w:im.width,h:im.height})};im.src=url})}
+$('#plPdf').onclick=async()=>{const btn=$('#plPdf');if(btn.disabled)return;btn.disabled=true;const lbl=btn.textContent;btn.textContent='Building PDF…';
+ try{const jsPDF=await loadJsPDF();const pdf=await buildPDF(jsPDF);await dl(fname((S.name||'Container')+' loading plan','pdf'),pdf.output('blob'),'application/pdf')}
+ catch(e){toast('Could not build the PDF here (the PDF library could not load). Use Download printable file instead.',1)}
+ btn.disabled=false;btn.textContent=lbl};
+async function buildPDF(jsPDF){const C=S.container,t=totals(),d=new jsPDF({unit:'mm',format:'a4'}),M=12,PW=210,PH=297,CW=PW-2*M;let y=M;
+ const date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+ const clip=(s,w)=>{s=String(s).replace(/³/g,'3');if(d.getTextWidth(s)<=w)return s;while(s.length&&d.getTextWidth(s+'…')>w)s=s.slice(0,-1);return s+'…'};
+ const need=h=>{if(y+h>PH-M-6){d.addPage();y=M;return true}return false};
+ const font=(sz,b)=>{d.setFont('helvetica',b?'bold':'normal');d.setFontSize(sz);d.setTextColor(20,18,16)};
+ // header
+ font(22,1);d.text('Loading plan',M,y+7);font(11);d.text(clip(S.name||'Untitled plan',120),M,y+13);
+ font(10,1);d.text(clip(S.ref||'',70),PW-M,y+5,{align:'right'});font(9);d.text(date,PW-M,y+10,{align:'right'});
+ y+=17;d.setLineWidth(.8);d.setDrawColor(20,18,16);d.line(M,y,PW-M,y);y+=5;
+ const meta=[['Container',PRE[C.type]?PRE[C.type].n:'Custom'],['Internal L × W × H',fd(C.L,C.W,C.H)],['Cargo weight / max payload',fw(t.kg)+' / '+fw(C.P)],['Volume used',(t.vol/t.cv*100).toFixed(0)+'% · '+fv(t.vol)],
+  ['Units in this plan',t.n+' of '+t.u],['Floor length used',fl(t.mx)],['Centre of gravity',t.g?fl(t.g.x)+' from nose':'–'],['Nose / door weight',t.g?Math.round(t.fr*100)+'% / '+Math.round((1-t.fr)*100)+'%':'–']];
+ const mw=CW/4;meta.forEach(([k,v],i)=>{const x=M+(i%4)*mw,yy=y+Math.floor(i/4)*12;d.setLineWidth(.2);d.setDrawColor(190);d.line(x,yy,x+mw-4,yy);font(7);d.setTextColor(100);d.text(k,x,yy+3.5);font(9.5,1);d.text(clip(v,mw-5),x,yy+8.5)});y+=26;
+ const ne=RES.err.reduce((a,e)=>a+(e.length?1:0),0)+(C.P&&t.kg>C.P?1:0);
+ if(ne){d.setDrawColor(200,55,30);d.setLineWidth(.6);d.rect(M,y,CW,8);font(9.5,1);d.setTextColor(200,55,30);d.text('This plan has '+ne+' unresolved issue'+(ne>1?'s':'')+' (marked red). Resolve before loading.',M+3,y+5.4);y+=12}
+ const sec=title=>{y+=3;need(14);font(11,1);d.text(title,M,y+4);d.setLineWidth(.3);d.setDrawColor(20,18,16);d.line(M,y+6,PW-M,y+6);y+=9};
+ // overview images
+ sec('Overview');
+ const sn=await toJpeg(lastPlan.snap);let ih=Math.min(95,CW*sn.h/sn.w),iw=ih*sn.w/sn.h;need(ih);d.addImage(sn.u,'JPEG',M+(CW-iw)/2,y,iw,ih);y+=ih+3;
+ for(const [u,cap] of [[lastPlan.top,'Top view – step numbers, nose left, door right, left side at bottom'],[lastPlan.side,'Side view from the left side']]){const im=await toJpeg(u);const h=CW*im.h/im.w;need(h+5);font(7.5);d.setTextColor(100);d.text(cap,M,y+2.5);y+=4;d.addImage(im.u,'JPEG',M,y,CW,h);y+=h+3}
+ // sequence table
+ const table=(title,cols,rows,rowFn)=>{sec(title);const head=()=>{font(7,1);d.setTextColor(80);let x=M;for(const[c,w]of cols){d.text(c,x+1,y+3.5);x+=w}d.setLineWidth(.5);d.setDrawColor(20,18,16);d.line(M,y+5,PW-M,y+5);y+=6.5};head();
+  rows.forEach((r,i)=>{if(need(6.2))head();rowFn(r,i);d.setLineWidth(.15);d.setDrawColor(200);d.line(M,y+6,PW-M,y+6);y+=6.2})};
+ const seqCols=[['Step',10],['Item',41],['L × W × H',30],['Weight',17],['From nose',17],['From left',16],['Placement',28],['Orientation',19],['Done',8]];
+ if(S.placed.length)table('Loading sequence – load in this order, nose first',seqCols,S.placed,(p,i)=>{const c=cg(p.cid),b=box(p),su=RES.sup[i];let x=M;
+  const cells=[String(i+1),c.name,fd(b.l,b.w,b.h),fw(c.kg),fl(b.x),fl(b.y),su.length?'On step '+su.map(k=>k+1).join(', '):'Floor',p.r?'Turned':'Lengthwise'];
+  cells.forEach((v,k)=>{const w=seqCols[k][1];if(k===0){font(9,1)}else font(8);if(RES.err[i].length)d.setTextColor(200,55,30);
+   if(k===1){d.setFillColor(c.col);d.setDrawColor(20,18,16);d.setLineWidth(.15);d.rect(x+1,y+1.3,3,3,'FD');d.text(clip(v,w-6),x+5.5,y+4)}else d.text(clip(v,w-2),x+1,y+4);x+=w});
+  d.setDrawColor(20,18,16);d.setLineWidth(.35);d.rect(x+2,y+.9,3.6,3.6)});
+ // cargo list
+ const cnt=counts(),cCols=[['Item',58],['Type',30],['L × W × H',34],['Weight / unit',22],['Placed / qty',18],['Stackable',14],['Rotat.',10]];
+ table('Cargo list',cCols,S.cargo,c=>{let x=M;[c.name,TYPES[c.t],fd(c.l,c.w,c.h),fw(c.kg),(cnt[c.id]||0)+' / '+c.qty,c.st?'Yes':'No',c.rt?'Yes':'No'].forEach((v,k)=>{const w=cCols[k][1];font(8,k===0);
+  if(k===0){d.setFillColor(c.col);d.setDrawColor(20,18,16);d.setLineWidth(.15);d.rect(x+1,y+1.3,3,3,'FD');d.text(clip(v,w-6),x+5.5,y+4)}else d.text(clip(v,w-2),x+1,y+4);x+=w})});
+ // notes + sign-off
+ need(30);y+=3;font(7.5);d.setTextColor(100);d.text(d.splitTextToSize('Positions are measured to the item corner nearest the nose and the left side wall (left as seen standing at the doors looking in). "Lengthwise" = item length along the container length.',CW),M,y+3);y+=14;
+ const sw=(CW-12)/4;['Planned by','Loaded by','Checked by','Seal number'].forEach((k,i)=>{const x=M+i*(sw+4);d.setDrawColor(20,18,16);d.setLineWidth(.3);d.line(x,y+8,x+sw,y+8);font(7.5);d.setTextColor(100);d.text(k,x,y+12)});
+ const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);font(7.5);d.setTextColor(120);d.text(clip((S.name||'Loading plan')+(S.ref?' · '+S.ref:''),120),M,PH-6);d.text('Page '+i+' of '+n,PW-M,PH-6,{align:'right'})}
+ return d}
 $('#plImg').onclick=async()=>{const W=1400,pad=40,C=S.container,t=totals();const ld=async u=>{const i=new Image();i.src=u;await i.decode();return i};
  const [sn,tp,sd]=await Promise.all([ld(lastPlan.snap),ld(lastPlan.top),ld(lastPlan.side)]);const iw=W-pad*2,sh=sn.height*iw/sn.width,th=tp.height*iw/tp.width,dh=sd.height*iw/sd.width;
  const rowH=26,H=Math.round(150+sh+th+dh+60+rowH*(S.placed.length+2)+40);const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
