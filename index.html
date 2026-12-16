@@ -283,20 +283,45 @@ function loads(bs){const L=bs.map(()=>0);const ord=bs.map((_,i)=>i).sort((a,b)=>
   bs.forEach((o,i)=>{if(i!==j&&Math.abs(o.z+o.h-b.z)<E){const a=fp(b,o);if(a>1){sup.push([i,a]);tot+=a}}});
   const f=b.kg+L[j];for(const[i,a]of sup)L[i]+=f*a/tot}
  return L}
-function loadMap(arr){const L=loads(arr.map(q=>({...box(q),kg:cg(q.cid).kg})));const m=new Map();arr.forEach((q,i)=>m.set(q,L[i]));return m}
+function loadMapUnused(arr){const L=loads(arr.map(q=>({...box(q),kg:cg(q.cid).kg})));const m=new Map();arr.forEach((q,i)=>m.set(q,L[i]));return m}
 function others(ex){const a=[];S.placed.forEach((q,i)=>{if(i!==ex)a.push({q,b:box(q)})});return a}
-function candErr(p,ex,ob){ob=ob||others(ex);const C=S.container,b=box(p);
+/* spatial index + load context: fast fit checks for large loads */
+const CELL=60;
+function gKeys(b,f){for(let cx=Math.floor(b.x/CELL),X=Math.floor((b.x+b.l-.01)/CELL);cx<=X;cx++)for(let cy=Math.floor(b.y/CELL),Y=Math.floor((b.y+b.w-.01)/CELL);cy<=Y;cy++)f(cx*4096+cy)}
+function gQ(ctx,b){const out=new Set();gKeys(b,k=>{const a=ctx.g.get(k);if(a)for(const i of a)out.add(i)});return out}
+function supsOf(ctx,b,near){const s=[];let tot=0;if(b.z<E)return{s,cov:1};for(const k of near||gQ(ctx,b)){const o=ctx.b[k];if(Math.abs(o.z+o.h-b.z)<E){const a=fp(b,o);if(a>1){s.push([k,a]);tot+=a}}}for(const x of s)x[1]/=tot;return{s,cov:tot/(b.l*b.w)}}
+function pushLoad(ctx,su,kg){const inc=new Map();for(const[k,f]of su)inc.set(k,(inc.get(k)||0)+kg*f);const seen=new Set(inc.keys()),fr=[...seen];
+ for(let i=0;i<fr.length;i++)for(const[m]of ctx.sup[fr[i]])if(!seen.has(m)){seen.add(m);fr.push(m)}
+ const ord=fr.sort((a,b)=>ctx.b[b].z-ctx.b[a].z);for(const k of ord){const w=inc.get(k)||0;if(w)for(const[m,f]of ctx.sup[k])inc.set(m,(inc.get(m)||0)+w*f)}return inc}
+function addCtx(ctx,b,su){su=su||supsOf(ctx,b).s;const i=ctx.b.length;ctx.b.push(b);ctx.sup.push(su);ctx.L.push(0);gKeys(b,k=>{let a=ctx.g.get(k);if(!a)ctx.g.set(k,a=[]);a.push(i)});
+ if(su.length)pushLoad(ctx,su,b.kg).forEach((w,k)=>ctx.L[k]+=w);return i}
+function mkCtx(ob){const ctx={b:[],sup:[],L:[],g:new Map()};[...ob].sort((a,b)=>a.b.z-b.b.z).forEach(o=>{const c=cg(o.q.cid);addCtx(ctx,{...o.b,kg:c.kg,st:c.st,ms:c.ms,nm:c.name})});return ctx}
+function fitErr(ctx,b){const C=S.container;
  if(b.l>C.L+E||b.w>C.W+E||b.h>C.H+E)return'Item is larger than the container';
  if(b.x<-E||b.y<-E||b.x+b.l>C.L+E||b.y+b.w>C.W+E)return'Outside the container';
  if(b.z+b.h>C.H+E)return'Too high – top would be at '+fl(b.z+b.h)+', internal height is '+fl(C.H);
- for(const{b:o}of ob)if(fp(b,o)>1&&ov(b.z,b.z+b.h,o.z,o.z+o.h)>E)return'Overlaps another item';
- if(b.z>E){let any=false,sa=0;
-  for(const{q,b:o}of ob)if(Math.abs(o.z+o.h-b.z)<E){const f=fp(b,o);if(f>1){any=true;sa+=f;if(!cg(q.cid).st)return'Cannot stack on '+cg(q.cid).name+' (not stackable)'}}
-  if(!any)return'Not supported';
-  if(sa/(b.l*b.w)<.995)return'Overhang – only '+Math.floor(sa/(b.l*b.w)*100)+'% of the base is supported (100% required)';
-  const arr=ob.map(o=>o.q),bef=loadMap(arr),aft=loadMap([...arr,p]);
-  for(const q of arr){const c=cg(q.cid),a=aft.get(q);if(c.st&&c.ms>0&&a>c.ms+.01&&a>bef.get(q)+.01)return'Max stack weight on '+c.name+' exceeded ('+fw(a)+' > '+fw(c.ms)+')'}}
+ const near=gQ(ctx,b);for(const k of near){const o=ctx.b[k];if(fp(b,o)>1&&ov(b.z,b.z+b.h,o.z,o.z+o.h)>E)return'Overlaps another item'}
+ if(b.z>E){const{s:su,cov}=supsOf(ctx,b,near);if(!su.length)return'Not supported';
+  for(const[k]of su)if(!ctx.b[k].st)return'Cannot stack on '+ctx.b[k].nm+' (not stackable)';
+  if(cov<.995)return'Overhang – only '+Math.floor(cov*100)+'% of the base is supported (100% required)';
+  for(const[k,w]of pushLoad(ctx,su,b.kg)){const o=ctx.b[k];if(o.st&&o.ms>0&&ctx.L[k]+w>o.ms+.01)return'Max stack weight on '+o.nm+' exceeded ('+fw(ctx.L[k]+w)+' > '+fw(o.ms)+')'}}
  return null}
+function candErr(p,ex,ob){ob=ob||others(ex);if(!ob.ctx)ob.ctx=mkCtx(ob);const c=cg(p.cid);return fitErr(ob.ctx,{...box(p),kg:c.kg,st:c.st,ms:c.ms,nm:c.name})}
+/* tier-by-tier filling with extreme points: nose → door, floor across width, then up */
+function* fillGen(cid,count,pref=0){const c=cg(cid),C=S.container,ctx=mkCtx(others(-1)),rs=c.rt?[pref,1-pref]:[0],eps=[],seen=new Set(),out=[];
+ const addEP=(x,y,z)=>{x=r1(x);y=r1(y);z=r1(z);if(x>C.L-1||y>C.W-1||z>C.H-1)return;const k=x+'|'+y+'|'+z;if(seen.has(k))return;seen.add(k);
+  let lo=0,hi=eps.length;while(lo<hi){const m=(lo+hi)>>1,e=eps[m];if(e.x<x||(e.x===x&&(e.z<z||(e.z===z&&e.y<y))))lo=m+1;else hi=m}eps.splice(lo,0,{x,y,z})};
+ const proj=(x,y,z)=>{let best=0;for(const k of gQ(ctx,{x,y,l:.1,w:.1})){const o=ctx.b[k];const t=o.z+o.h;if(x>=o.x-1e-6&&x<o.x+o.l&&y>=o.y-1e-6&&y<o.y+o.w&&t<=z+E&&t>best)best=t}return best};
+ const seed=b=>{for(const[x,y]of[[b.x+b.l,b.y],[b.x,b.y+b.w]]){addEP(x,y,b.z);addEP(x,y,proj(x,y,b.z))}addEP(b.x,b.y,b.z+b.h);addEP(b.x+b.l,0,0)};
+ addEP(0,0,0);ctx.b.forEach(seed);
+ while(out.length<count){let placed=false;
+  for(let i=0;i<eps.length&&!placed;i++){const e=eps[i];
+   for(const r of rs){const b={x:e.x,y:e.y,z:e.z,l:r?c.w:c.l,w:r?c.l:c.w,h:c.h,kg:c.kg,st:c.st,ms:c.ms,nm:c.name};
+    if(!fitErr(ctx,b)){addCtx(ctx,b);eps.splice(i,1);seed(b);out.push({cid,r,x:b.x,y:b.y,z:b.z});placed=true;break}}
+   if(!placed){eps.splice(i,1);i--}}
+  if(!placed)break;if(out.length%15===0)yield out}
+ return out}
+function findSpot(cid,pref=0){const it=fillGen(cid,1,pref);let r;do r=it.next();while(!r.done);return r.value[0]||null}
 function check(){const C=S.container;const bs=S.placed.map(p=>({...box(p),kg:cg(p.cid).kg,c:cg(p.cid),r:p.r}));const ld=loads(bs);
  const err=bs.map(()=>[]),wrn=bs.map(()=>[]),sup=bs.map(()=>[]);
  bs.forEach((b,i)=>{
@@ -317,15 +342,6 @@ function posCand(ex,cid,r,x,y,noSnap,obIn){const c=cg(cid),C=S.container;const l
   for(const t of ty){const d=Math.abs(y-t);if(d<dy&&t>-E&&t+w<C.W+E){dy=d;by=t}}
   x=r1(bx);y=r1(by)}
  const z=grav({x,y,l,w},ob.map(o=>o.b));const p={cid,r,x,y,z};p.err=candErr(p,ex,ob);return p}
-function findSpot(cid,pref=0){const c=cg(cid),C=S.container;const ob=others(-1),bs=ob.map(o=>o.b);const rs=c.rt?[pref,1-pref]:[0];const raw=[];
- for(const r of rs){const l=r?c.w:c.l,w=r?c.l:c.w;
-  const xs=[...new Set([0,...bs.map(b=>r1(b.x+b.l))])],ys=[...new Set([0,r1(C.W-w),...bs.map(b=>r1(b.y+b.w)),...bs.map(b=>r1(b.y))])];
-  for(const x of xs)for(const y of ys){if(x+l>C.L+E||y+w>C.W+E||y<-E)continue;raw.push({cid,r,x,y,l,w,k:r===pref?0:1})}}
- raw.sort((a,b)=>a.x-b.x);
- for(let i=0;i<raw.length;){let j=i;while(j<raw.length&&raw[j].x-raw[i].x<1e-6)j++;const grp=raw.slice(i,j);i=j;
-  for(const p of grp)p.z=grav(p,bs);grp.sort((a,b)=>a.z-b.z||a.y-b.y||a.k-b.k);
-  for(const p of grp){if(p.z+c.h>C.H+E)continue;const q={cid,r:p.r,x:p.x,y:p.y,z:p.z};if(!candErr(q,-1,ob))return q}}
- return null}
 function supR(p,bs){const b=box(p);if(b.z<E)return 1;let a=0;for(const o of bs)if(Math.abs(o.z+o.h-b.z)<E)a+=fp(b,o);return a/(b.l*b.w)}
 function totals(){const C=S.container;let kg=0,vol=0,mx=0,gx=0,gy=0,gz=0,fr=0,lf=0;
  for(const p of S.placed){const c=cg(p.cid),b=box(p);kg+=c.kg;vol+=b.l*b.w*b.h/1e6;mx=Math.max(mx,b.x+b.l);
@@ -358,7 +374,7 @@ function initGL(){R=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPrefe
  grp=new THREE.Group();cont=new THREE.Group();scene.add(grp,cont);
  const ro=new ResizeObserver(()=>{aim();req()});ro.observe($('#stage'))}
 function th(){if(forceLight)return{bg:'#ffffff',ink:'#141210'};const cs=getComputedStyle(document.body);return{bg:cs.backgroundColor,ink:cs.color}}
-function clearG(g){for(const o of [...g.children]){g.remove(o);o.traverse(n=>{if(n.userData.cached)return;if(n.geometry)n.geometry.dispose();if(n.material){if(n.material.map)n.material.map.dispose();n.material.dispose()}})}}
+function clearG(g){for(const o of [...g.children]){g.remove(o);o.traverse(n=>{if(n.isInstancedMesh){n.dispose();return}if(n.userData.cached)return;if(n.geometry)n.geometry.dispose();if(n.material){if(n.material.map)n.material.map.dispose();n.material.dispose()}})}}
 function txt(s,col,bg,size){const c=document.createElement('canvas'),g=c.getContext('2d');const f='700 52px "Schibsted Grotesk",sans-serif';g.font=f;const w=Math.ceil(g.measureText(s).width)+36;c.width=w;c.height=80;g.font=f;
  if(bg){g.fillStyle=bg;g.fillRect(0,0,w,80)}g.fillStyle=col;g.textAlign='center';g.textBaseline='middle';g.fillText(s,w/2,43);
  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true}));sp.scale.set(size*w/80,size,1);return sp}
@@ -385,11 +401,12 @@ let contKey='';function buildContainer(){const C=S.container,T=th();const key=[C
  const b=txt('DOOR','#ffffff','#c8371e',sz);b.position.set(C.L+sz*1.6,sz,C.W/2);
  const l=txt('LEFT SIDE',T.ink,null,sz*.8);l.position.set(C.L/2,1,C.W+sz*.9);
  const r=txt('RIGHT SIDE',T.ink,null,sz*.8);r.position.set(C.L/2,1,-sz*.9);cont.add(a,b,l,r)}
-function grpOf(i){return grp.children.find(g=>g.userData.i===i)}
+function grpOf(i){return hnd[i]}
 function outline(i){const g=grpOf(i);if(!g)return;if(g.userData.sl){g.remove(g.userData.sl);g.userData.sl.geometry.dispose();g.userData.sl.material.dispose();g.userData.sl=null}
  const bad=RES.err[i].length,wr=RES.wrn[i].length;if(!(bad||wr||i===sel))return;const b=box(S.placed[i]);
  const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b.l+3,b.h+3,b.w+3)),new THREE.LineBasicMaterial({color:i===sel?0xffd23f:bad?0xc8371e:0xb7791f}));g.userData.sl=e;g.add(e)}
-function setSel(i){const o=sel;sel=i;if(o>=0)outline(o);if(i>=0)outline(i);ui();req()}
+function setSel(i){const o=sel;sel=i;if(o>=0)outline(o);if(i>=0)outline(i);renderSel();
+ const L=$('#seq').children;if(o>=0&&L[o])L[o].classList.remove('s');if(i>=0&&L[i]){L[i].classList.add('s');const r=L[i].getBoundingClientRect(),pr=$('#right').getBoundingClientRect();if(r.top<pr.top||r.bottom>pr.bottom)L[i].scrollIntoView({block:'nearest'})}req()}
 function stripeTex(kind){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
  if(kind==='wall'){for(let x=0;x<128;x++){const v=Math.round(178+50*Math.sin(x/128*Math.PI*2));g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(x,0,1,128)}}
  else{for(let y=0;y<128;y+=16){const v=150+((y*37)%30);g.fillStyle=`rgb(${v+35},${v+5},${v-35})`;g.fillRect(0,y,128,16);g.fillStyle='rgba(70,45,20,.55)';g.fillRect(0,y,128,1.5)}}
@@ -431,13 +448,28 @@ function itemModel(c,b){const key=[c.t,c.col,b.l,b.w,b.h].join('|');let t=tpl.ge
  if(!t){if(tpl.size>400){tpl.forEach(v=>v.traverse(n=>{if(n.geometry)n.geometry.dispose()}));tpl.clear()}t=mergeGroup(model(c,b));t.traverse(n=>n.userData.cached=1);tpl.set(key,t)}
  return t.clone()}
 function ovBox(g,b){const ov=new THREE.Mesh(new THREE.BoxGeometry(b.l+1,b.h+1,b.w+1),new THREE.MeshBasicMaterial({color:0xc8371e,transparent:true,opacity:.5,depthWrite:false}));g.userData.ov=ov;g.add(ov);return ov}
-function buildItems(){clearG(grp);const C=S.container;
- S.placed.forEach((p,i)=>{const c=cg(p.cid),b=box(p),bad=RES.err[i].length,wr=RES.wrn[i].length;
-  const g=new THREE.Group();g.position.set(b.x+b.l/2,b.z+b.h/2,C.W-b.y-b.w/2);g.userData.i=i;g.add(itemModel(c,b));
+let hnd=[],instOf=[];const m4=new THREE.Matrix4(),Z4=new THREE.Matrix4().makeScale(0,0,0);
+function tplOf(c,b){const key=[c.t,c.col,b.l,b.w,b.h].join('|');let t=tpl.get(key);
+ if(!t){if(tpl.size>400){tpl.forEach(v=>v.traverse(n=>{if(n.geometry)n.geometry.dispose()}));tpl.clear()}t=mergeGroup(model(c,b));t.traverse(n=>n.userData.cached=1);tpl.set(key,t)}return t}
+const manyItems=()=>S.placed.length>250;
+function buildItems(){clearG(grp);hnd=[];instOf=[];const C=S.container,batches=new Map();
+ S.placed.forEach((p,i)=>{const c=cg(p.cid),b=box(p),key=[c.t,c.col,b.l,b.w,b.h].join('|');let bt=batches.get(key);if(!bt)batches.set(key,bt={t:tplOf(c,b),ids:[],bs:[]});bt.ids.push(i);bt.bs.push(b)});
+ for(const bt of batches.values()){for(const ch of bt.t.children){
+  if(ch.isMesh){const im=new THREE.InstancedMesh(ch.geometry,ch.material,bt.ids.length);im.frustumCulled=false;
+   bt.bs.forEach((b,k)=>{m4.makeTranslation(b.x+b.l/2,b.z+b.h/2,C.W-b.y-b.w/2);im.setMatrixAt(k,m4);(instOf[bt.ids[k]]=instOf[bt.ids[k]]||[]).push([im,k])});
+   im.instanceMatrix.needsUpdate=true;im.userData.ids=bt.ids;grp.add(im)}
+  else if(ch.isLineSegments){const src=ch.geometry.attributes.position.array,n=src.length,P=new Float32Array(n*bt.bs.length);
+   bt.bs.forEach((b,k)=>{const ox=b.x+b.l/2,oy=b.z+b.h/2,oz=C.W-b.y-b.w/2;for(let j=0;j<n;j+=3){P[k*n+j]=src[j]+ox;P[k*n+j+1]=src[j+1]+oy;P[k*n+j+2]=src[j+2]+oz}(instOf[bt.ids[k]]=instOf[bt.ids[k]]||[]).push([null,k,P,n])});
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));const ls=new THREE.LineSegments(g,ch.material.clone());ls.raycast=()=>{};ls.userData.geo=g;grp.add(ls);
+   for(const k of bt.ids)instOf[k].forEach(e=>{if(e[2]===P)e.push(ls)})}}}
+ const lab=labelsOn&&!manyItems();
+ S.placed.forEach((p,i)=>{const b=box(p),bad=RES.err[i].length,wr=RES.wrn[i].length;const g=new THREE.Group();g.position.set(b.x+b.l/2,b.z+b.h/2,C.W-b.y-b.w/2);g.userData.i=i;hnd[i]=g;
   if(bad)ovBox(g,b);
   if(bad||wr||i===sel){const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b.l+3,b.h+3,b.w+3)),new THREE.LineBasicMaterial({color:i===sel?0xffd23f:bad?0xc8371e:0xb7791f}));g.userData.sl=e;g.add(e)}
-  if(labelsOn){const s=numSprite(i+1);const k=Math.min(34,Math.max(12,Math.min(b.l,b.w)*.45));s.scale.set(k,k,1);s.position.set(0,b.h/2+k/2+1,0);g.add(s)}
+  if(lab){const s=numSprite(i+1);const k=Math.min(34,Math.max(12,Math.min(b.l,b.w)*.45));s.scale.set(k,k,1);s.position.set(0,b.h/2+k/2+1,0);g.add(s)}
   grp.add(g)})}
+function liftOut(i){const g=hnd[i];if(!g||g.userData.proxy)return;for(const e of instOf[i]||[]){if(e[0]){e[0].setMatrixAt(e[1],Z4);e[0].instanceMatrix.needsUpdate=true}else{const P=e[2],n=e[3];P.fill(0,e[1]*n,e[1]*n+n);e[4].userData.geo.attributes.position.needsUpdate=true}}
+ const p=S.placed[i];const t=tplOf(cg(p.cid),box(p)).clone();g.userData.proxy=t;g.add(t)}
 function makeGhost(c){killGhost();ghost=new THREE.Group();const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:c.col,transparent:true,opacity:.8}));
  ghost.add(m,new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),new THREE.LineBasicMaterial({color:0x141210})));ghost.visible=false;scene.add(ghost)}
 function killGhost(){if(ghost){scene.remove(ghost);ghost.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material)n.material.dispose()});ghost=null}}
@@ -452,10 +484,10 @@ function aim(){if(!R)return;const st=$('#stage'),w=st.clientWidth||1,h=st.client
   if(view==='top'){camO.up.set(0,0,-1);camO.position.set(cx+oz.px,8000,cz-oz.py);camO.lookAt(cx+oz.px,0,cz-oz.py)}
   else if(view==='side'){camO.up.set(0,1,0);camO.position.set(cx+oz.px,cy+oz.py,C.W+8000);camO.lookAt(cx+oz.px,cy+oz.py,0)}
   else{camO.up.set(0,1,0);camO.position.set(C.L+8000,cy+oz.py,cz-oz.px);camO.lookAt(0,cy+oz.py,cz-oz.px)}}
- $('#axes').textContent={'3d':'Drag empty space to rotate · scroll or pinch to zoom · right-drag or two fingers to pan','top':'Top view · nose left, door right · left side at bottom','side':'Side view from the left side · nose left, door right','door':'Door-end view · looking in from the doors'}[view]}
+ $('#axes').textContent=(labelsOn&&manyItems()?'Step numbers hidden above 250 items – see Loading sequence · ':'')+{'3d':'Drag empty space to rotate · scroll or pinch to zoom · right-drag or two fingers to pan','top':'Top view · nose left, door right · left side at bottom','side':'Side view from the left side · nose left, door right','door':'Door-end view · looking in from the doors'}[view]}
 let pend=false;function req(){if(pend||!R)return;pend=true;requestAnimationFrame(()=>{pend=false;R.render(scene,curCam())})}
 function rayAt(e){const r=cv.getBoundingClientRect();rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),curCam());return rc}
-function pick(e){const h=rayAt(e).intersectObjects(grp.children,true);for(const x of h){let o=x.object;while(o&&o.userData.i===undefined)o=o.parent;if(o)return o.userData.i}return -1}
+function pick(e){const h=rayAt(e).intersectObjects(grp.children,true);for(const x of h){if(x.object.isInstancedMesh&&x.instanceId!=null)return x.object.userData.ids[x.instanceId];let o=x.object;while(o&&o.userData.i===undefined)o=o.parent;if(o)return o.userData.i}return -1}
 function zoomBy(f){if(view==='3d')orb.z=clamp(orb.z*f,.15,4);else oz.z=clamp(oz.z/f,.3,12);aim();req()}
 function panBy(dx,dy){const h=$('#stage').clientHeight||1,w=$('#stage').clientWidth||1;
  if(view==='3d'){const r=cam.position.distanceTo(new THREE.Vector3(S.container.L/2+orb.tx,S.container.H*.35+orb.ty,S.container.W/2+orb.tz));const s=2*r*Math.tan(cam.fov*Math.PI/360)/h;
@@ -489,7 +521,7 @@ function startItem(i,e){const p=S.placed[i],b=box(p),C=S.container;let pl;
  const h=new THREE.Vector3();if(!rayAt(e).ray.intersectPlane(pl,h)){act=null;return}
  act={type:'item',i,pl,ox:h.x-p.x,oy:(C.W-h.z)-p.y,sx:e.clientX,sy:e.clientY,moved:false,cand:null,ob:others(i),raf:0,lastE:null}}
 function moveItem(e){const a=act;a.lastE={clientX:e.clientX,clientY:e.clientY};if(a.raf)return;a.raf=requestAnimationFrame(()=>{a.raf=0;if(act===a)doMove(a,a.lastE)})}
-function doMove(a,e){const p=S.placed[a.i];if(!a.moved){if(Math.abs(e.clientX-a.sx)+Math.abs(e.clientY-a.sy)<6)return;a.moved=true}
+function doMove(a,e){const p=S.placed[a.i];if(!a.moved){if(Math.abs(e.clientX-a.sx)+Math.abs(e.clientY-a.sy)<6)return;a.moved=true;liftOut(a.i)}
  const h=new THREE.Vector3();if(!rayAt(e).ray.intersectPlane(a.pl,h))return;const C=S.container;
  const q=posCand(a.i,p.cid,p.r,view==='door'?p.x:h.x-a.ox,view==='side'?p.y:(C.W-h.z)-a.oy,false,a.ob);a.cand=q;
  const g=grpOf(a.i),b=box(q);g.position.set(b.x+b.l/2,b.z+b.h/2,C.W-b.y-b.w/2);if(q.err&&!g.userData.ov)ovBox(g,box(q));if(g.userData.ov)g.userData.ov.visible=!!q.err;live(q);req()}
@@ -519,6 +551,17 @@ const ndEnd=e=>{if(!nd)return;if(nd.raf){cancelAnimationFrame(nd.raf);nd.raf=0}i
 addEventListener('pointerup',ndEnd);addEventListener('pointercancel',ndEnd);
 
 /* ---------- item actions ---------- */
+let busy=false;
+async function loadAll(id){if(busy)return;const c=cg(id),left=c.qty-(counts()[id]||0);if(left<=0)return;busy=true;let stop=false;
+ modal(`<h3>Loading ${esc(c.name)}</h3><div class="bar" style="height:10px"><i id="pgBar" style="width:0%"></i></div><p id="pgTxt">Placing 0 of ${left}…</p><button id="pgStop">Stop and keep what's placed</button>`);
+ $('#pgStop').onclick=()=>stop=true;$('#mX').onclick=()=>stop=true;
+ const it=fillGen(id,left,0);let r,out=[];
+ while(true){const t0=performance.now();do{r=it.next();out=r.value||out}while(!r.done&&performance.now()-t0<35);
+  if(r.done||stop)break;$('#pgBar').style.width=(out.length/left*100)+'%';$('#pgTxt').textContent='Placing '+out.length+' of '+left+'…';await new Promise(f=>setTimeout(f,0))}
+ $('#mX').onclick=closeModal;closeModal();busy=false;const n=out.length;
+ if(!n){toast('No free valid spot for '+c.name+'.',1);return}
+ edit(()=>{for(const q of out)S.placed.push({id:uid(),...q});sel=-1});
+ toast(stop?'Stopped: placed '+n+' of '+left+'.':n<left?'Placed '+n+' of '+left+' – no more valid spots.':'Placed all '+n+' units tier by tier.',n<left&&!stop)}
 function addNext(cid){const c=cg(cid);if((counts()[cid]||0)>=c.qty){toast('All units placed.',1);return}const p=findSpot(cid,0);
  if(!p){toast('No free valid spot for '+c.name+'.',1);return}edit(()=>{S.placed.push({id:uid(),...p});sel=S.placed.length-1})}
 function rotSel(){if(sel<0)return;const p=S.placed[sel],c=cg(p.cid);if(!c.rt){toast(c.name+' is marked not rotatable.',1);return}
@@ -585,8 +628,7 @@ function renderSel(){const el=$('#selbar');if(sel<0){el.innerHTML='<div class="t
 /* ---------- UI events ---------- */
 $('#clist').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const id=b.closest('.cr').dataset.id,c=cg(id),a=b.dataset.a;
  if(a==='add')addNext(id);
- else if(a==='all'){const left=c.qty-(counts()[id]||0);past.push(JSON.stringify(S));future=[];let n=0;for(let k=0;k<left;k++){const p=findSpot(id,0);if(!p)break;S.placed.push({id:uid(),...p});n++}
-  if(!n){past.pop();toast('No free valid spot for '+c.name+'.',1);return}sel=-1;refresh();toast(n<left?'Placed '+n+' of '+left+' – no more valid spots.':'Placed all '+n+' units tier by tier.',n<left)}
+ else if(a==='all')loadAll(id);
  else if(a==='edit')startEdit(id);
  else if(a==='del'){const n=counts()[id]||0;if(await ask(`Delete “${c.name}” from the cargo list${n?' and remove its '+n+' placed unit'+(n>1?'s':''):''}?`,'Delete')){edit(()=>{S.cargo=S.cargo.filter(x=>x.id!==id);S.placed=S.placed.filter(p=>p.cid!==id);sel=-1;settle();if(editId===id)resetForm()})}}});
 function startEdit(id){const c=cg(id);editId=id;$('#fName').value=c.name;$('#fType').value=c.t;$('#fL').value=outL(c.l);$('#fW').value=outL(c.w);$('#fH').value=outL(c.h);$('#fKg').value=outW(c.kg);$('#fQty').value=c.qty;$('#fCol').value=c.col;$('#fSt').checked=c.st;$('#fRt').checked=c.rt;$('#fMs').value=c.ms?outW(c.ms):'';
