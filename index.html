@@ -231,6 +231,7 @@ table.u td{padding:4px 0;border-bottom:1px solid var(--ln)}table.u td+td{text-al
     <b>Loading plan</b>
     <input id="plName" placeholder="Plan name / booking" aria-label="Plan name">
     <input id="plRef" placeholder="Container no. / seal / ref" aria-label="Reference">
+    <div class="seg" role="group" aria-label="Plan version"><button id="pvD" title="Everything, including the step-by-step loading sequence">Detailed</button><button id="pvS" title="Overview, drawings and cargo list – no sequence table">Summary</button></div>
     <div class="sp"></div>
     <button id="plPdf" class="pri">Download PDF</button>
     <button id="plPrint">Print</button>
@@ -734,18 +735,20 @@ function planHTML(snap,top,side){const C=S.container,t=totals(),ne=RES.err.reduc
  const rows=S.placed.map((p,i)=>{const c=cg(p.cid),b=box(p),su=RES.sup[i];return`<tr><td class="n">${i+1}</td><td><span class="sw" style="background:${esc(c.col)}"></span>${esc(c.name)}</td><td>${fd(b.l,b.w,b.h)}</td><td>${fw(c.kg)}</td><td>${fl(b.x)}</td><td>${fl(b.y)}</td><td>${su.length?'On top of step '+su.map(k=>k+1).join(', '):'Floor'}</td><td>${p.r?'Turned 90°':'Lengthwise'}</td><td class="tick"></td></tr>`}).join('');
  const cnt=counts();const cl=S.cargo.map(c=>`<tr><td><span class="sw" style="background:${esc(c.col)}"></span>${esc(c.name)}</td><td>${esc(TYPES[c.t])}</td><td>${fd(c.l,c.w,c.h)}</td><td>${fw(c.kg)}</td><td>${cnt[c.id]||0} / ${c.qty}</td><td>${c.st?'Yes'+(c.ms>0?' (max '+fw(c.ms)+')':''):'<b>No</b>'}</td><td>${c.rt?'Yes':'No'}</td></tr>`).join('');
  const bal=t.g?`${fl(t.g.x)} from nose · nose/door ${Math.round(t.fr*100)}/${Math.round((1-t.fr)*100)}%`:'–';
- return`<div class="ph"><div><h2>Loading plan</h2><div style="font-size:16px;margin-top:4px">${esc(S.name||'Untitled plan')}</div></div><div class="r"><b>${esc(S.ref||'')}</b><div>${date}</div></div></div>
+ return`<div class="ph"><div><h2>Loading plan${planMode==='summary'?' – summary':''}</h2><div style="font-size:16px;margin-top:4px">${esc(S.name||'Untitled plan')}</div></div><div class="r"><b>${esc(S.ref||'')}</b><div>${date}</div></div></div>
  <div class="meta"><div><span>Container</span><b>${esc(PRE[C.type]?PRE[C.type].n:'Custom')}</b></div><div><span>Internal L × W × H</span><b>${fd(C.L,C.W,C.H)}</b></div><div><span>Cargo weight / max payload</span><b>${fw(t.kg)} / ${fw(C.P)}</b></div><div><span>Volume used</span><b>${(t.vol/t.cv*100).toFixed(0)}% · ${fv(t.vol)}</b></div>
  <div><span>Units in this plan</span><b>${t.n} of ${t.u}</b></div><div><span>Floor length used</span><b>${fl(t.mx)}</b></div><div><span>Centre of gravity</span><b>${bal}</b></div><div><span>CoG height</span><b>${t.g?fl(t.g.z):'–'}</b></div></div>
  ${ne?`<div class="warn">This plan has ${ne} unresolved issue${ne>1?'s':''} (marked red). Resolve before loading.</div>`:''}
  <h3>Overview</h3><div class="figs"><img src="${snap}" alt="3D view of the loaded container"><img src="${top}" alt="Top view with step numbers"><img src="${side}" alt="Side view with step numbers"></div>
- <h3>Loading sequence – load in this order, nose first</h3><div class="pscroll"><table><thead><tr><th>Step</th><th>Item</th><th>L × W × H</th><th>Weight</th><th>From nose</th><th>From left side</th><th>Placement</th><th>Orientation</th><th>Done</th></tr></thead><tbody>${rows||'<tr><td colspan="9">No items placed.</td></tr>'}</tbody></table></div>
- <h3>Cargo list</h3><div class="pscroll"><table><thead><tr><th>Item</th><th>Type</th><th>L × W × H</th><th>Weight / unit</th><th>Placed / qty</th><th>Stackable</th><th>Rotatable</th></tr></thead><tbody>${cl}</tbody></table></div>
+ ${planMode==='detailed'?`<h3>Loading sequence – load in this order, nose first</h3><div class="pscroll"><table><thead><tr><th>Step</th><th>Item</th><th>L × W × H</th><th>Weight</th><th>From nose</th><th>From left side</th><th>Placement</th><th>Orientation</th><th>Done</th></tr></thead><tbody>${rows||'<tr><td colspan="9">No items placed.</td></tr>'}</tbody></table></div>
+ `:''}<h3>Cargo list</h3><div class="pscroll"><table><thead><tr><th>Item</th><th>Type</th><th>L × W × H</th><th>Weight / unit</th><th>Placed / qty</th><th>Stackable</th><th>Rotatable</th></tr></thead><tbody>${cl}</tbody></table></div>
  <p style="color:#555;margin-top:10px">Positions are measured to the item corner nearest the nose and the left side wall (left as seen standing at the doors looking in). “Lengthwise” = item length along the container length.</p>
  <div class="sign"><div>Planned by</div><div>Loaded by</div><div>Checked by</div><div>Seal number</div></div>`}
-let lastPlan=null;
+let lastPlan=null,planMode='detailed';try{if(localStorage.getItem('csp-planmode')==='summary')planMode='summary'}catch(e){}
+function setPlanMode(m){planMode=m;try{localStorage.setItem('csp-planmode',m)}catch(e){}$('#pvD').classList.toggle('on',m==='detailed');$('#pvS').classList.toggle('on',m==='summary');if(lastPlan)$('#planDoc').innerHTML=planHTML(lastPlan.snap,lastPlan.top,lastPlan.side)}
+$('#pvD').onclick=()=>setPlanMode('detailed');$('#pvS').onclick=()=>setPlanMode('summary');
 function openPlan(){$('#plName').value=S.name||'';$('#plRef').value=S.ref||'';const snap=snapshot(),top=draw2D('top',980).toDataURL('image/png'),side=draw2D('side',980).toDataURL('image/png');lastPlan={snap,top,side};
- $('#planDoc').innerHTML=planHTML(snap,top,side);$('#planWrap').hidden=false;$('#planWrap').scrollTop=0}
+ setPlanMode(planMode);$('#planWrap').hidden=false;$('#planWrap').scrollTop=0}
 $('#planB').onclick=openPlan;$('#plClose').onclick=()=>{$('#planWrap').hidden=true};
 const plUpd=()=>{S.name=$('#plName').value.slice(0,80);S.ref=$('#plRef').value.slice(0,80);save();ui();if(lastPlan)$('#planDoc').innerHTML=planHTML(lastPlan.snap,lastPlan.top,lastPlan.side)};
 $('#plName').addEventListener('change',plUpd);$('#plRef').addEventListener('change',plUpd);
@@ -753,7 +756,7 @@ $('#plPrint').onclick=()=>{try{window.print()}catch(e){}toast('If the print dial
 async function loadJsPDF(){if(window.jspdf)return window.jspdf.jsPDF;await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});return window.jspdf.jsPDF}
 function toJpeg(url){return new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0);res({u:c.toDataURL('image/jpeg',.88),w:im.width,h:im.height})};im.src=url})}
 $('#plPdf').onclick=async()=>{const btn=$('#plPdf');if(btn.disabled)return;btn.disabled=true;const lbl=btn.textContent;btn.textContent='Building PDF…';
- try{const jsPDF=await loadJsPDF();const pdf=await buildPDF(jsPDF);await dl(fname((S.name||'Container')+' loading plan','pdf'),pdf.output('blob'),'application/pdf')}
+ try{const jsPDF=await loadJsPDF();const pdf=await buildPDF(jsPDF);await dl(fname((S.name||'Container')+(planMode==='summary'?' loading summary':' loading plan'),'pdf'),pdf.output('blob'),'application/pdf')}
  catch(e){toast('Could not build the PDF here (the PDF library could not load). Use Download printable file instead.',1)}
  btn.disabled=false;btn.textContent=lbl};
 async function buildPDF(jsPDF){const C=S.container,t=totals(),d=new jsPDF({unit:'mm',format:'a4'}),M=12,PW=210,PH=297,CW=PW-2*M;let y=M;
@@ -762,7 +765,7 @@ async function buildPDF(jsPDF){const C=S.container,t=totals(),d=new jsPDF({unit:
  const need=h=>{if(y+h>PH-M-6){d.addPage();y=M;return true}return false};
  const font=(sz,b)=>{d.setFont('helvetica',b?'bold':'normal');d.setFontSize(sz);d.setTextColor(20,18,16)};
  // header
- font(22,1);d.text('Loading plan',M,y+7);font(11);d.text(clip(S.name||'Untitled plan',120),M,y+13);
+ font(22,1);d.text(planMode==='summary'?'Loading plan – summary':'Loading plan',M,y+7);font(11);d.text(clip(S.name||'Untitled plan',120),M,y+13);
  font(10,1);d.text(clip(S.ref||'',70),PW-M,y+5,{align:'right'});font(9);d.text(date,PW-M,y+10,{align:'right'});
  y+=17;d.setLineWidth(.8);d.setDrawColor(20,18,16);d.line(M,y,PW-M,y);y+=5;
  const meta=[['Container',PRE[C.type]?PRE[C.type].n:'Custom'],['Internal L × W × H',fd(C.L,C.W,C.H)],['Cargo weight / max payload',fw(t.kg)+' / '+fw(C.P)],['Volume used',(t.vol/t.cv*100).toFixed(0)+'% · '+fv(t.vol)],
@@ -779,7 +782,7 @@ async function buildPDF(jsPDF){const C=S.container,t=totals(),d=new jsPDF({unit:
  const table=(title,cols,rows,rowFn)=>{sec(title);const head=()=>{font(7,1);d.setTextColor(80);let x=M;for(const[c,w]of cols){d.text(c,x+1,y+3.5);x+=w}d.setLineWidth(.5);d.setDrawColor(20,18,16);d.line(M,y+5,PW-M,y+5);y+=6.5};head();
   rows.forEach((r,i)=>{if(need(6.2))head();rowFn(r,i);d.setLineWidth(.15);d.setDrawColor(200);d.line(M,y+6,PW-M,y+6);y+=6.2})};
  const seqCols=[['Step',10],['Item',41],['L × W × H',30],['Weight',17],['From nose',17],['From left',16],['Placement',28],['Orientation',19],['Done',8]];
- if(S.placed.length)table('Loading sequence – load in this order, nose first',seqCols,S.placed,(p,i)=>{const c=cg(p.cid),b=box(p),su=RES.sup[i];let x=M;
+ if(planMode==='detailed'&&S.placed.length)table('Loading sequence – load in this order, nose first',seqCols,S.placed,(p,i)=>{const c=cg(p.cid),b=box(p),su=RES.sup[i];let x=M;
   const cells=[String(i+1),c.name,fd(b.l,b.w,b.h),fw(c.kg),fl(b.x),fl(b.y),su.length?'On step '+su.map(k=>k+1).join(', '):'Floor',p.r?'Turned':'Lengthwise'];
   cells.forEach((v,k)=>{const w=seqCols[k][1];if(k===0){font(9,1)}else font(8);if(RES.err[i].length)d.setTextColor(200,55,30);
    if(k===1){d.setFillColor(c.col);d.setDrawColor(20,18,16);d.setLineWidth(.15);d.rect(x+1,y+1.3,3,3,'FD');d.text(clip(v,w-6),x+5.5,y+4)}else d.text(clip(v,w-2),x+1,y+4);x+=w});
@@ -795,19 +798,20 @@ async function buildPDF(jsPDF){const C=S.container,t=totals(),d=new jsPDF({unit:
  return d}
 $('#plImg').onclick=async()=>{const W=1400,pad=40,C=S.container,t=totals();const ld=async u=>{const i=new Image();i.src=u;await i.decode();return i};
  const [sn,tp,sd]=await Promise.all([ld(lastPlan.snap),ld(lastPlan.top),ld(lastPlan.side)]);const iw=W-pad*2,sh=sn.height*iw/sn.width,th=tp.height*iw/tp.width,dh=sd.height*iw/sd.width;
- const rowH=26,H=Math.round(150+sh+th+dh+60+rowH*(S.placed.length+2)+40);const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
- g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#141210';g.font='700 34px "Schibsted Grotesk",sans-serif';g.fillText('Loading plan · '+(S.name||'Untitled'),pad,58);
+ const det=planMode==='detailed',rowH=26,H=Math.round(150+sh+th+dh+(det?60+rowH*(S.placed.length+2):rowH*(S.cargo.length+2))+40);const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#141210';g.font='700 34px "Schibsted Grotesk",sans-serif';g.fillText((det?'Loading plan · ':'Loading plan summary · ')+(S.name||'Untitled'),pad,58);
  g.font='500 17px "Schibsted Grotesk",sans-serif';g.fillText([PRE[C.type]?PRE[C.type].n:'Custom',fd(C.L,C.W,C.H),fw(t.kg)+' / '+fw(C.P),(t.vol/t.cv*100).toFixed(0)+'% volume',t.n+' units',S.ref].filter(Boolean).join('   ·   '),pad,92);
  g.fillRect(pad,108,iw,3);let y=126;g.drawImage(sn,pad,y,iw,sh);y+=sh+8;g.drawImage(tp,pad,y,iw,th);y+=th+4;g.drawImage(sd,pad,y,iw,dh);y+=dh+30;
- g.font='700 18px "Schibsted Grotesk",sans-serif';g.fillText('Loading sequence – nose first',pad,y);y+=rowH;g.font='500 15px "Schibsted Grotesk",sans-serif';
- S.placed.forEach((p,i)=>{const cc=cg(p.cid),b=box(p),su=RES.sup[i];g.fillStyle=cc.col;g.fillRect(pad,y-14,16,16);g.fillStyle='#141210';
+ g.font='700 18px "Schibsted Grotesk",sans-serif';g.fillText(det?'Loading sequence – nose first':'Cargo list',pad,y);y+=rowH;g.font='500 15px "Schibsted Grotesk",sans-serif';
+ if(!det){const cn=counts();S.cargo.forEach(cc=>{g.fillStyle=cc.col;g.fillRect(pad,y-14,16,16);g.fillStyle='#141210';g.fillText(`${cc.name}  ·  ${TYPES[cc.t]}  ·  ${fd(cc.l,cc.w,cc.h)}  ·  ${fw(cc.kg)} each  ·  ${cn[cc.id]||0} / ${cc.qty} placed`,pad+26,y);y+=rowH})}
+ if(det)S.placed.forEach((p,i)=>{const cc=cg(p.cid),b=box(p),su=RES.sup[i];g.fillStyle=cc.col;g.fillRect(pad,y-14,16,16);g.fillStyle='#141210';
   g.fillText(`${i+1}.  ${cc.name}  ·  ${fd(b.l,b.w,b.h)}  ·  ${fw(cc.kg)}  ·  nose +${fl(b.x)}, left +${fl(b.y)}  ·  ${su.length?'on step '+su.map(k=>k+1).join(', '):'floor'}${p.r?'  ·  turned 90°':''}`,pad+26,y);y+=rowH});
- const u=c.toDataURL('image/png');const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+ const u=c.toDataURL('image/png');const imgName=fname((S.name||'loading-plan')+(det?'':' summary'),'png');const blob=await new Promise(r=>c.toBlob(r,'image/png'));
  modal(`<h3>Loading plan image</h3><div class="row"><button class="pri" id="imgSave">Download PNG</button></div><p class="note">You can also right-click or long-press the image to save or share it.</p><img src="${u}" alt="Loading plan image" style="width:100%;border:1px solid var(--ln)">`);
- $('#imgSave').onclick=()=>dl(fname(S.name||'loading-plan','png'),blob)};
+ $('#imgSave').onclick=()=>dl(imgName,blob)};
 $('#plHtml').onclick=()=>{const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
  const doc=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loading plan – ${esc(S.name||'')}</title><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet"><style>${css.replace(/<\/style/gi,'')}\nbody{display:block;height:auto;background:#fff}#planDoc{box-shadow:none}</style></head><body><div id="planDoc">${$('#planDoc').innerHTML}</div><script>addEventListener('load',()=>setTimeout(()=>print(),400))<\/script></body></html>`;
- dl(fname((S.name||'loading-plan')+' plan','html'),doc,'text/html')};
+ dl(fname((S.name||'loading-plan')+(planMode==='summary'?' summary':' plan'),'html'),doc,'text/html')};
 
 /* ---------- theme ---------- */
 let themePref=null;try{themePref=localStorage.getItem('csp-theme')}catch(e){}
