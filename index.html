@@ -9,8 +9,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--pn:light-dark(#ffffff,#221f1c);--sub:light-dark(#f3f1ed,#1b1916);--ink:light-dark(#141210,#ece8e2);--mu:light-dark(#655f58,#a59e95);--ln:light-dark(#d6d1ca,#3a352f);--acc:#c8371e;--wrn:#b7791f}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#171513);--pn:light-dark(#ffffff,#221f1c);--sub:light-dark(#f3f1ed,#1b1916);--ink:light-dark(#141210,#ece8e2);--mu:light-dark(#655f58,#a59e95);--ln:light-dark(#d6d1ca,#3a352f);--acc:#c8371e;--wrn:#b7791f}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+html[data-ui=light]{color-scheme:light!important;--bg:#ffffff;--pn:#ffffff;--sub:#f3f1ed;--ink:#141210;--mu:#655f58;--ln:#d6d1ca}
+html[data-ui=dark]{color-scheme:dark!important;--bg:#171513;--pn:#221f1c;--sub:#1b1916;--ink:#ece8e2;--mu:#a59e95;--ln:#3a352f}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -700,9 +702,9 @@ $('#plHtml').onclick=()=>{const css=[...document.querySelectorAll('style')].map(
 
 /* ---------- theme ---------- */
 let themePref=null;try{themePref=localStorage.getItem('csp-theme')}catch(e){}
-const effTheme=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')};
-function applyTheme(){const r=document.documentElement;if(themePref&&r.dataset.theme!==themePref)r.dataset.theme=themePref;const d=effTheme()==='dark';$('#thL').classList.toggle('on',!d);$('#thD').classList.toggle('on',d)}
-function setTheme(t){themePref=t;try{localStorage.setItem('csp-theme',t)}catch(e){}applyTheme()}
+const effTheme=()=>{if(themePref)return themePref;const t=document.documentElement.dataset.theme;return t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')};
+function applyTheme(){const r=document.documentElement;if(themePref&&r.dataset.ui!==themePref)r.dataset.ui=themePref;const d=effTheme()==='dark';$('#thL').classList.toggle('on',!d);$('#thD').classList.toggle('on',d)}
+function setTheme(t){themePref=t;try{localStorage.setItem('csp-theme',t)}catch(e){}applyTheme();if(R){buildContainer();req()}}
 $('#thL').onclick=()=>setTheme('light');$('#thD').onclick=()=>setTheme('dark');
 applyTheme();
 /* ---------- start ---------- */
