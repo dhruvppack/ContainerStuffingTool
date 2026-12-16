@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Container stuffing planner</title>
 <meta name="claude:search" content="A manual container stuffing planner for export shipping. Choose a 20ft, 40ft, 40ft high cube or custom container, build a cargo list, then drag boxes, crates and pallets into a 3D container with top, side and door views. Live checks block overlaps, out-of-bounds and illegal stacking, with weight, volume and centre-of-gravity totals, a loading sequence and a printable loading plan. Similar to a load planner or cargo stowage tool.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stuffing">
+<meta name="theme-color" content="#c8371e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -56,7 +62,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:330px minmax(0,1fr) 
 aside{overflow:auto;background:var(--pn);padding:14px}
 #left{border-right:1px solid var(--ln)}#right{border-left:1px solid var(--ln)}
 @media(max-width:1180px){body{display:block;height:auto}main{grid-template-columns:310px minmax(0,1fr)}#ws{height:78vh;position:sticky;top:0}#left{max-height:78vh}#right{grid-column:1/-1;border-left:0;border-top:1px solid var(--ln);display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 24px}}
-@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}#ws{order:-1;height:64vh;position:static}#left{max-height:none;border-right:0;border-top:1px solid var(--ln)}#pname{width:100%;order:5}}
+@media(max-width:760px){#axes{display:none}.top h1{font-size:20px}main{grid-template-columns:minmax(0,1fr)}#ws{order:-1;height:64vh;position:static}#left{max-height:none;border-right:0;border-top:1px solid var(--ln)}#pname{width:100%;order:5}}
 .cinfo{background:var(--sub);border:1px solid var(--ln);border-radius:6px;padding:8px 10px;margin-top:6px;font-size:14px}
 .cust{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
 .cust label,.cf label{font-size:13px;color:var(--mu)}
@@ -681,6 +687,10 @@ function ask(msg,ok){return new Promise(res=>{modal(`<h3>Please confirm</h3><p>$
 let dlNs;const dlP=(window.claude&&window.claude.use)?window.claude.use('downloads').then(n=>dlNs=n).catch(()=>dlNs=null):Promise.resolve(null);
 async function dl(name,data,mime){await Promise.race([dlP,new Promise(r=>setTimeout(r,1500))]);
  if(dlNs){try{await dlNs.save({filename:name,data});toast('Saved '+name);return true}catch(e){if(e&&e.code==='declined')return false;toast('Download unavailable here: '+((e&&e.message)||'blocked'),1);return false}}
+ const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(isIOS&&navigator.canShare){const b=data instanceof Blob?data:new Blob([data],{type:mime||'application/octet-stream'});const f=new File([b],name,{type:b.type||mime||'application/octet-stream'});
+  if(navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return true}catch(e){if(e&&e.name==='AbortError')return false;
+   modal(`<h3>File ready</h3><p>${esc(name)}</p><div class="row"><button class="pri" id="shareGo">Share / save to Files</button></div>`);$('#shareGo').onclick=async()=>{closeModal();try{await navigator.share({files:[f]})}catch(_){}};return true}}}
  try{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:mime||'text/plain'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return true}catch(e){return false}}
 const fname=(s,ext)=>((s||'container-plan').replace(/[^\w\- ]+/g,'').trim()||'container-plan')+'.'+ext;
 
@@ -747,7 +757,7 @@ function planHTML(snap,top,side){const C=S.container,t=totals(),ne=RES.err.reduc
 let lastPlan=null,planMode='detailed';try{if(localStorage.getItem('csp-planmode')==='summary')planMode='summary'}catch(e){}
 function setPlanMode(m){planMode=m;try{localStorage.setItem('csp-planmode',m)}catch(e){}$('#pvD').classList.toggle('on',m==='detailed');$('#pvS').classList.toggle('on',m==='summary');if(lastPlan)$('#planDoc').innerHTML=planHTML(lastPlan.snap,lastPlan.top,lastPlan.side)}
 $('#pvD').onclick=()=>setPlanMode('detailed');$('#pvS').onclick=()=>setPlanMode('summary');
-function openPlan(){$('#plName').value=S.name||'';$('#plRef').value=S.ref||'';const snap=snapshot(),top=draw2D('top',980).toDataURL('image/png'),side=draw2D('side',980).toDataURL('image/png');lastPlan={snap,top,side};
+function openPlan(){loadJsPDF().catch(()=>{});$('#plName').value=S.name||'';$('#plRef').value=S.ref||'';const snap=snapshot(),top=draw2D('top',980).toDataURL('image/png'),side=draw2D('side',980).toDataURL('image/png');lastPlan={snap,top,side};
  setPlanMode(planMode);$('#planWrap').hidden=false;$('#planWrap').scrollTop=0}
 $('#planB').onclick=openPlan;$('#plClose').onclick=()=>{$('#planWrap').hidden=true};
 const plUpd=()=>{S.name=$('#plName').value.slice(0,80);S.ref=$('#plRef').value.slice(0,80);save();ui();if(lastPlan)$('#planDoc').innerHTML=planHTML(lastPlan.snap,lastPlan.top,lastPlan.side)};
@@ -826,6 +836,7 @@ try{const s=localStorage.getItem('csp-current');if(s)S=sanitize(JSON.parse(s))}c
 if(!S)sample();
 initGL();resetForm();refresh();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{for(const k in numTex){numTex[k].dispose();delete numTex[k]}for(const k in numMat){numMat[k].dispose();delete numMat[k]}contKey='';buildContainer();buildItems();req()});
+if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window)navigator.serviceWorker.register('sw.js').catch(()=>{});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{applyTheme();buildContainer();req()});
 new MutationObserver(()=>{applyTheme();buildContainer();req()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 }

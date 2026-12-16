@@ -2,7 +2,7 @@
 
 A manual container stuffing planner for export shipping. Plan every unit yourself in a 3D container, the way you would on the warehouse floor, then hand warehouse staff a printable step-by-step loading plan.
 
-It is a single self-contained web page: `index.html`. Open it in Chrome, Edge or Safari (desktop or tablet). No install or build step; it loads three.js and the Schibsted Grotesk font from public CDNs.
+It is a single self-contained web page: `index.html`, with an app manifest, icons and an offline service worker so it installs on a phone or tablet home screen. Open it in Chrome, Edge or Safari (desktop or tablet). No install or build step; it loads three.js and the Schibsted Grotesk font from public CDNs.
 
 ## Features
 
@@ -32,3 +32,11 @@ It is a single self-contained web page: `index.html`. Open it in Chrome, Edge or
 
 - Positions are measured to the item corner nearest the **nose** and the **left side wall**, with left as seen standing at the doors looking in.
 - Balance guide: no more than 60% of the cargo weight in either half, and the centre of gravity within ±10% of the middle of the length.
+
+## Install on iPhone or iPad
+
+1. Open **https://dhruvppack.github.io/ContainerStuffingTool/** in **Safari**.
+2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
+3. Open **Stuffing** from the home screen. It runs full screen like an app and keeps working offline once opened.
+
+PDFs, images and plan files open the iOS share sheet, so you can save them to Files or send them by Mail or WhatsApp. Plans saved in the app stay on that device; use **Save / load → Download plan file** to move a plan between devices.
