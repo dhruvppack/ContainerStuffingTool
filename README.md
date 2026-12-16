@@ -15,7 +15,7 @@ It is a single self-contained web page: `index.html`. Open it in Chrome, Edge or
 - **Loading sequence:** the order of placement is the loading order; reorder manually or auto-order nose → door, bottom → top.
 - **Undo/redo, save/load** (in the browser, as a `.json` plan file, or copy-paste plan code).
 - **Loading plan export:** printable sheet with 3D, top and side drawings, numbered sequence with tick boxes, cargo list and sign-off lines. Print / save as PDF, save as PNG, or download a standalone printable HTML file.
-- Metric by default, imperial option. Works with mouse and touch.
+- Metric by default, imperial option. Light and dark mode switch (remembered per browser). Works with mouse and touch.
 
 ## Keyboard
 

@@ -42,6 +42,7 @@ small{color:var(--mu);font-size:13px;display:block}
   <input id="pname" aria-label="Plan name" placeholder="Plan name / booking ref">
   <div class="sp"></div>
   <div class="seg" role="group" aria-label="Units"><button id="mU">Metric</button><button id="iU">Imperial</button></div>
+  <div class="seg" role="group" aria-label="Colour theme"><button id="thL" title="Light mode">Light</button><button id="thD" title="Dark mode">Dark</button></div>
   <div class="row"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
   <button id="plansB">Save / load</button>
   <button id="planB" class="pri">Loading plan</button>
@@ -697,14 +698,21 @@ $('#plHtml').onclick=()=>{const css=[...document.querySelectorAll('style')].map(
  const doc=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loading plan – ${esc(S.name||'')}</title><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet"><style>${css.replace(/<\/style/gi,'')}\nbody{display:block;height:auto;background:#fff}#planDoc{box-shadow:none}</style></head><body><div id="planDoc">${$('#planDoc').innerHTML}</div><script>addEventListener('load',()=>setTimeout(()=>print(),400))<\/script></body></html>`;
  dl(fname((S.name||'loading-plan')+' plan','html'),doc,'text/html')};
 
+/* ---------- theme ---------- */
+let themePref=null;try{themePref=localStorage.getItem('csp-theme')}catch(e){}
+const effTheme=()=>{const t=document.documentElement.dataset.theme;return t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')};
+function applyTheme(){const r=document.documentElement;if(themePref&&r.dataset.theme!==themePref)r.dataset.theme=themePref;const d=effTheme()==='dark';$('#thL').classList.toggle('on',!d);$('#thD').classList.toggle('on',d)}
+function setTheme(t){themePref=t;try{localStorage.setItem('csp-theme',t)}catch(e){}applyTheme()}
+$('#thL').onclick=()=>setTheme('light');$('#thD').onclick=()=>setTheme('dark');
+applyTheme();
 /* ---------- start ---------- */
 try{imperial=localStorage.getItem('csp-units')==='imp'}catch(e){}
 try{const s=localStorage.getItem('csp-current');if(s)S=sanitize(JSON.parse(s))}catch(e){S=null}
 if(!S)sample();
 initGL();resetForm();refresh();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{for(const k in numTex){numTex[k].dispose();delete numTex[k]}buildContainer();buildItems();req()});
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{buildContainer();req()});
-new MutationObserver(()=>{buildContainer();req()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{applyTheme();buildContainer();req()});
+new MutationObserver(()=>{applyTheme();buildContainer();req()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 }
 </script>
 </body>
